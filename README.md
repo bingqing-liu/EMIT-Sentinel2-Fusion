@@ -1,8 +1,7 @@
-# EMIT–Sentinel-2 Fusion
+# EMIT–Sentinel-2 fusion with HyperCoast
 
-[Open the notebook in Colab](https://colab.research.google.com/github/bingqing-liu/EMIT-Sentinel2-Fusion/blob/main/EMIT-Sentinel2-Fusion.ipynb) · [View the notebook on GitHub](./EMIT-Sentinel2-Fusion.ipynb)
+[Open the notebook in Colab](https://colab.research.google.com/github/bingqing-liu/EMIT-Sentinel2-Fusion/blob/main/EMIT-Sentinel2-Fusion.ipynb) · [View saved notebook outputs](./EMIT-Sentinel2-Fusion.ipynb)
 
-This notebook reproduces the supplied Terrebonne Bay (2023-02-19) example using the original PSRT weights. No training is needed. Each notebook section is runnable locally or in Colab; Step 1 automatically downloads the [author-provided sample ZIP](https://github.com/bingqing-liu/EMIT-Sentinel2-Fusion/releases/download/terrebonne-demo-v1/inference.zip), or reuses a local copy.
+This three-cell notebook calls the pinned HyperCoast preview's public fusion function on two aligned Apalachicola GeoTIFFs. Run all three cells to download the example, fuse the full valid overlap and plot the result. No login, HDF5 or retraining is needed. The sample is a workflow test, not a seagrass accuracy result.
 
-The model implementation is fetched from [Mugunthan98/EMIT_S2_fusion](https://github.com/Mugunthan98/EMIT_S2_fusion) at the pinned revision. The author's model code is not copied into this repository. The original example ZIP is available separately as a Release asset, shared with permission.
-
+The original PSRT source is fetched from [Mugunthan98/EMIT_S2_fusion](https://github.com/Mugunthan98/EMIT_S2_fusion). The pretrained weights and training normalization are unchanged. The previously saved Terrebonne Bay output remains at the bottom of the notebook.
