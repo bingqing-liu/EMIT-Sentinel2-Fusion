@@ -130,7 +130,7 @@ def run_demo():
                 print(f"{n}/64 complete ({perf_counter()-started:.1f} s)", flush=True)
     cube.flush()
     print("Predicted reflectance cube:", cube.shape, cube.dtype)
-    return {key: value for key, value in locals().items() if key in ('inputs', 'output', 'checkpoint', 'origin', 'cube', 'device', 'emit_rgb', 's2_rgb', 'pred_rgb', 'mean', 'std', 's2_mean', 's2_std')}
+    return {key: value for key, value in locals().items() if key in ('inputs', 'output', 'checkpoint', 'origin', 'cube', 'device', 'emit_rgb', 's2_rgb', 'pred_rgb', 'mean', 'std', 's2_mean', 's2_std', 'selected')}
 
 def show_demo(state):
     """Draw the three panels and save the run summary."""
@@ -150,6 +150,7 @@ def show_demo(state):
     std = state['std']
     s2_mean = state['s2_mean']
     s2_std = state['s2_std']
+    selected = state['selected']
     import matplotlib.pyplot as plt
     from PIL import Image
 
