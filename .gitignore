@@ -1,0 +1,10 @@
+author-input/
+results/
+upstream/
+.deps/
+.jupyter/
+*.zip
+*.h5
+*.pth*
+*.npy
+.ipynb_checkpoints/
