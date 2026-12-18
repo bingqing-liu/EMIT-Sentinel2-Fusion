@@ -265,3 +265,57 @@ def show_spectral_comparison(emit_file, s2_file, fused_file, preview_file):
     fig.savefig(preview_file, dpi=145, facecolor="white")
     plt.show()
     return Path(preview_file)
+
+
+
+def show_fusion_scatter(emit_file, fused_file, preview_file, *, n_pixels=900):
+    """Plot original and fused reflectance on the same EMIT footprints, by wavelength."""
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import rasterio as rio
+    from rasterio.windows import Window
+
+    rng = np.random.default_rng(42)
+    with rio.open(emit_file) as emit, rio.open(fused_file) as fused:
+        if (emit.crs != fused.crs or emit.bounds != fused.bounds
+                or emit.count != fused.count or fused.shape != (emit.height * 3, emit.width * 3)
+                or not (emit.transform * emit.transform.scale(1 / 3)).almost_equals(fused.transform)):
+            raise ValueError("Expected aligned EMIT and fusion rasters on matching 60 m and 20 m grids.")
+        wavelengths = np.array([float(name.split()[0]) for name in emit.descriptions])
+        # Determine shared support with band 1; all valid bands are checked again below.
+        support = (emit.read_masks(1) > 0) & (fused.read_masks(1) > 0).reshape(
+            emit.height, 3, emit.width, 3
+        ).all(axis=(1, 3))
+        candidates = np.argwhere(support)
+        if not 0 < n_pixels or not len(candidates):
+            raise ValueError("A positive sample size and valid shared pixels are required.")
+        selected = candidates[rng.choice(len(candidates), min(len(candidates), n_pixels), replace=False)]
+        original, predicted = [], []
+        for r, c in selected:
+            x = emit.read(window=Window(int(c), int(r), 1, 1), masked=True).filled(np.nan)[:, 0, 0]
+            y = fused.read(window=Window(3 * int(c), 3 * int(r), 3, 3), masked=True).filled(np.nan)
+            if np.isfinite(x).all() and np.isfinite(y).all():
+                original.append(x)
+                predicted.append(y.mean(axis=(1, 2)))
+    if not original:
+        raise ValueError("No sampled footprints contain valid reflectance in all bands.")
+    x, y = np.asarray(original).ravel(), np.asarray(predicted).ravel()
+    nm = np.tile(wavelengths, len(original))
+    order = rng.permutation(len(x))
+    lo, hi = min(0, float(x.min()), float(y.min())), max(float(x.max()), float(y.max()))
+    pad = max((hi - lo) * 0.025, 0.001)
+    fig, ax = plt.subplots(figsize=(7.4, 6.1), layout="constrained")
+    points = ax.scatter(x[order], y[order], c=nm[order], cmap="viridis",
+                        s=8, alpha=0.36, linewidths=0, rasterized=True)
+    ax.plot([lo, hi], [lo, hi], "--", color="#394b59", lw=1.1, label="1:1 line")
+    ax.set(xlim=(lo - pad, hi + pad), ylim=(lo - pad, hi + pad), aspect="equal",
+           xlabel="Original EMIT surface reflectance",
+           ylabel="Fused surface reflectance (averaged to 60 m)",
+           title="Matagorda Bay | Original EMIT vs. fusion")
+    ax.grid(alpha=0.17)
+    ax.legend(loc="upper left", frameon=False)
+    fig.colorbar(points, ax=ax, label="EMIT wavelength (nm)", shrink=0.88)
+    print(f"{len(original):,} shared footprints x {len(wavelengths)} bands = {len(x):,} points.")
+    fig.savefig(preview_file, dpi=165, facecolor="white")
+    plt.show()
+    return Path(preview_file)
