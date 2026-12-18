@@ -205,3 +205,63 @@ def show_fusion(emit_file, s2_file, fused_file, preview_file):
     fig.savefig(preview_file,dpi=150,facecolor="white")
     plt.show()
     return Path(preview_file)
+
+
+
+def show_spectral_comparison(emit_file, s2_file, fused_file, preview_file):
+    """Compare the three products on the same four 60 m footprints."""
+    import matplotlib.pyplot as plt
+    import numpy as np
+    import rasterio as rio
+    from rasterio.enums import Resampling
+    from rasterio.windows import Window
+
+    sites = {
+        "A. Inner bay": (209, 264),
+        "B. Gulf side": (389, 487),
+        "C. Mapped submerged seagrass": (378, 187),
+        "D. Mapped emergent marsh": (202, 82),
+    }
+    # Nominal Sentinel-2A wavelength centers, B02/B03/B04/B05/B06/B07/B8A.
+    msi_nm = [492.4, 559.8, 664.6, 704.1, 740.5, 782.8, 864.7]
+    fig = plt.figure(figsize=(14, 7), layout="constrained")
+    grid = fig.add_gridspec(2, 3, width_ratios=[1.12, 1, 1])
+    location = fig.add_subplot(grid[:, 0])
+    with rio.open(emit_file) as emit, rio.open(s2_file) as s2, rio.open(fused_file) as fused:
+        nm = np.array([float(name.split()[0]) for name in emit.descriptions])
+        rgb = [int(np.abs(nm - goal).argmin()) + 1 for goal in (665, 560, 492)]
+        array = fused.read(rgb, out_shape=(3, 500, round(fused.width / fused.height * 500)),
+                           resampling=Resampling.average, masked=True).filled(np.nan)
+        array = np.moveaxis(array, 0, -1)
+        rgba = np.dstack((np.nan_to_num(np.clip(array / 0.22, 0, 1) ** 0.66),
+                          np.isfinite(array).all(axis=2)))
+        box = fused.bounds
+        location.imshow(rgba, extent=(box.left, box.right, box.bottom, box.top))
+        location.set(facecolor="#e7e7e7", title="Sample footprints")
+        location.set_xticks([])
+        location.set_yticks([])
+        for i, (name, (row, col)) in enumerate(sites.items()):
+            x, y = emit.xy(row, col)
+            location.text(x, y, name[0], ha="center", va="center", weight="bold",
+                          bbox={"boxstyle": "circle,pad=0.22", "fc": "#ffe29a", "ec": "#14364c"})
+            ax = fig.add_subplot(grid[i // 2, i % 2 + 1])
+            source = emit.read(window=Window(col, row, 1, 1))[:, 0, 0]
+            window = Window(col * 3, row * 3, 3, 3)
+            prediction = fused.read(window=window)
+            msi = s2.read(window=window) - 0.1  # Restore BOA offset for the comparison only.
+            if not all(np.isfinite(a).all() for a in (source, prediction, msi)):
+                raise ValueError(f"Missing reflectance at sample footprint {name}.")
+            ax.plot(nm, source, color="#2464a4", label="EMIT (51 bands)")
+            ax.plot(nm, prediction.mean((1, 2)), "--", color="#11836e", label="Fusion (51 bands)")
+            ax.fill_between(nm, prediction.min((1, 2)), prediction.max((1, 2)),
+                            color="#11836e", alpha=0.15)
+            ax.scatter(msi_nm, msi.mean((1, 2)), color="#b64a19", marker="D", s=22,
+                       label="Sentinel-2A MSI (7 bands)", zorder=5)
+            ax.set(title=name, xlabel="Wavelength (nm)", ylabel="Surface reflectance")
+            ax.grid(alpha=0.22)
+            if i == 0:
+                ax.legend(fontsize=8, loc="best")
+    fig.suptitle("Matagorda Bay, Texas | matched-footprint spectra")
+    fig.savefig(preview_file, dpi=145, facecolor="white")
+    plt.show()
+    return Path(preview_file)
