@@ -14,7 +14,7 @@ HYPERCOAST = "https://github.com/bingqing-liu/HyperCoast.git"
 HYPERCOAST_SHA = "69b22d67aa484aa96e0094afb1db9fe8ca88b334"
 PSRT = "https://github.com/Mugunthan98/EMIT_S2_fusion.git"
 PSRT_SHA = "e8345c97f819f2f0467a99bfc377fe47007ac01b"
-ASSET = "https://github.com/bingqing-liu/EMIT-Sentinel2-Fusion/releases/download/apalachicola-hypercoast-v1/Apalachicola_HyperCoast_Input.zip"
+ASSET = "https://github.com/bingqing-liu/EMIT-Sentinel2-Fusion/releases/download/matagorda-hypercoast-v1/Matagorda_HyperCoast_Input.zip"
 
 
 def _pinned_checkout(url, commit, folder):
@@ -27,13 +27,13 @@ def _pinned_checkout(url, commit, folder):
         raise ValueError(f"Expected pinned source {commit}, got {head} in {folder}.")
 
 
-def prepare_example(sha256):
+def prepare_example(sha256="aac78058befb280cb074ff29549c7afbdff2a921a8bd22964c0af6ed8367eed9"):
     """Fetch the fixed public inputs, HyperCoast preview, and original model code."""
-    work = Path("example").resolve()
-    work.mkdir(exist_ok=True)
-    archive = work / "Apalachicola_HyperCoast_Input.zip"
+    work = Path("example/matagorda").resolve()
+    work.mkdir(parents=True, exist_ok=True)
+    archive = work / "Matagorda_HyperCoast_Input.zip"
     if not archive.exists():
-        print("Downloading the two aligned Apalachicola GeoTIFFs and pretrained weights...", flush=True)
+        print("Downloading the two aligned Matagorda Bay GeoTIFFs and pretrained weights...", flush=True)
         tmp = archive.with_suffix(".part")
         with urlopen(ASSET, timeout=120) as src, tmp.open("wb") as dst:
             shutil.copyfileobj(src, dst, 1024 * 1024)
@@ -48,7 +48,7 @@ def prepare_example(sha256):
     with zipfile.ZipFile(archive) as bundle:
         for local, name in zip(
             ("EMIT.tif", "Sentinel2.tif", "author-input/best.pth.tar", "author-input/norm_stats.json"),
-            ("Apalachicola_Large_EMIT_60m_51bands.tif", "Apalachicola_Large_Sentinel2_20m_7bands.tif",
+            ("Matagorda_EMIT_60m_51bands.tif", "Matagorda_Sentinel2_20m_7bands.tif",
              "best.pth.tar", "norm_stats.json"),
         ):
             m = next(i for i in bundle.infolist() if Path(i.filename).name == name and not i.is_dir())
@@ -181,23 +181,27 @@ def show_fusion(emit_file, s2_file, fused_file, preview_file):
 
     def stretch(a,limits):
         lo,hi=limits
-        out=np.clip((a-lo)/(hi-lo+1e-8),0,1)
+        out=np.clip((a-lo)/(hi-lo+1e-8),0,1) ** 0.66
         good=np.isfinite(out).all(axis=2)
         return np.dstack([np.nan_to_num(out,nan=0),good.astype("float32")])
 
-    a,where=rgb(emit_file,[24,10,1])
+    with rio.open(emit_file) as src:
+        wavelengths = np.array([float(name.split()[0]) for name in src.descriptions])
+    rgb_bands = [int(np.abs(wavelengths - goal).argmin()) + 1 for goal in (665, 560, 492)]
+    a,where=rgb(emit_file,rgb_bands)
     b,_=rgb(s2_file,[3,2,1])
-    c,_=rgb(fused_file,[24,10,1])
-    shared=np.nanpercentile(a,[2,98])
+    b = b - 0.1  # BOA offset for display only; the model takes the original scaling.
+    c,_=rgb(fused_file,rgb_bands)
+    shared=(0,0.22)
     fig,axs=plt.subplots(1,3,figsize=(14,5),layout="constrained",sharex=True,sharey=True)
-    for ax,panel,limits,title in zip(axs,[a,b,c],[shared,np.nanpercentile(b,[2,98]),shared],
+    for ax,panel,limits,title in zip(axs,[a,b,c],[shared,shared,shared],
                                     ["EMIT · 60 m","Sentinel-2 · 20 m","Fused reflectance · 20 m"]):
         ax.set_facecolor("#e7e7e7")
         ax.imshow(stretch(panel,limits),extent=where,interpolation="nearest")
         ax.set_title(title)
         ax.set_xlabel("Easting (m)")
     axs[0].set_ylabel("Northing (m)")
-    fig.suptitle("Apalachicola | August 7, 2023 | common scene overlap")
+    fig.suptitle("Matagorda Bay, Texas | 6-7 October 2024 | common scene overlap")
     fig.savefig(preview_file,dpi=150,facecolor="white")
     plt.show()
     return Path(preview_file)
